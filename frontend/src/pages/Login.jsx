@@ -4,14 +4,12 @@ import { Alert, Badge, Button, Card, Field, Input } from '../components/ui';
 
 export default function Login({
   demoEnabled = true,
-  demoAccounts = [],
   onLogin,
   onDemoLogin,
   online = true,
 }) {
   const [username, setUsername] = useState('demo');
   const [password, setPassword] = useState('demo123');
-  const [selectedRole, setSelectedRole] = useState('admin');
   const [loading, setLoading] = useState(false);
   const [demoLoading, setDemoLoading] = useState(false);
   const [error, setError] = useState('');
@@ -29,25 +27,17 @@ export default function Login({
     }
   };
 
-  const handleDemo = async (role = selectedRole) => {
+  const handleDemo = async () => {
     setError('');
     setDemoLoading(true);
     try {
-      await onDemoLogin(role);
+      await onDemoLogin('admin');
     } catch (err) {
       setError(err.message || 'Gagal masuk menggunakan akun demo.');
     } finally {
       setDemoLoading(false);
     }
   };
-
-  const roles = demoAccounts.length
-    ? demoAccounts
-    : [
-        { username: 'demo', role: 'admin', label: 'Demo Juri (Admin)' },
-        { username: 'approver', role: 'approver', label: 'Marketing Lead (Approver)' },
-        { username: 'editor', role: 'editor', label: 'Content Strategist (Editor)' },
-      ];
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 py-10">
@@ -85,32 +75,14 @@ export default function Login({
                 sehingga seluruh fitur riset, produksi, approval, dan publikasi langsung aktif.
               </p>
 
-              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
-                {roles.map((acc) => (
-                  <button
-                    key={acc.role}
-                    type="button"
-                    onClick={() => setSelectedRole(acc.role)}
-                    className={`rounded-xl border px-2.5 py-2 text-left text-xs transition ${
-                      selectedRole === acc.role
-                        ? 'border-brand-500 bg-surface font-semibold text-brand-800 shadow-xs'
-                        : 'border-line bg-surface/70 text-ink-muted hover:bg-surface'
-                    }`}
-                  >
-                    <div className="capitalize">{acc.role}</div>
-                    <div className="truncate text-[10px] text-ink-subtle">{acc.username}</div>
-                  </button>
-                ))}
-              </div>
-
               <Button
                 type="button"
                 className="w-full justify-center"
                 icon={ShieldCheck}
                 loading={demoLoading}
-                onClick={() => handleDemo(selectedRole)}
+                onClick={handleDemo}
               >
-                Masuk sebagai Akun Demo ({selectedRole})
+                Masuk sebagai Akun Demo
               </Button>
             </div>
           </Card>
