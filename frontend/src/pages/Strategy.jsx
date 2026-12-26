@@ -1,15 +1,18 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CalendarDays,
   Check,
   ChevronDown,
   Film,
   Layers,
+  Megaphone,
+  Plus,
   RefreshCw,
   Sparkles,
   X,
 } from 'lucide-react';
-import { Badge, Button, Card, EmptyState, PageHeader, Pills, StatusBadge } from '../components/ui';
+import { api } from '../api';
+import { Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, Pills, StatusBadge } from '../components/ui';
 import { fmtDayName, strategyStatusMeta } from '../lib/format';
 import { cn } from '../lib/utils';
 
@@ -24,10 +27,99 @@ const NEEDS_ACTION = new Set(['draft', 'awaiting_approval']);
 const READY = new Set(['approved', 'approved_to_publish']);
 const PUBLISHED = new Set(['published', 'scheduled', 'publishing']);
 
-export default function Strategy({ items = [], loading, onRegenerate, onStatusChange, onGenerate, regenerating, isGenerating = false }) {
+export default function Strategy({
+  items = [],
+  loading,
+  regenerating,
+  onRegenerate,
+  onReloadCalendar,
+  onNotify,
+  onStatusChange,
+  onGenerate,
+  isGenerating = false,
+}) {
   const [filter, setFilter] = useState('all');
   const [expanded, setExpanded] = useState({});
   const [busy, setBusy] = useState(null);
+
+  const [campaigns, setCampaigns] = useState([]);
+  const [campaignsLoading, setCampaignsLoading] = useState(false);
+  const [showCampaignForm, setShowCampaignForm] = useState(false);
+  const [campaignBusyId, setCampaignBusyId] = useState(null);
+  const [creatingCampaign, setCreatingCampaign] = useState(false);
+  const [campForm, setCampForm] = useState(() => ({
+    name: '',
+    objective: 'Brand Awareness & Engagement',
+    start_date: new Date().toISOString().split('T')[0],
+    end_date: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
+    message: '',
+  }));
+
+  const loadCampaigns = useCallback(async () => {
+    setCampaignsLoading(true);
+    try {
+      const res = await api.getCampaigns();
+      setCampaigns(res.items || []);
+    } catch {
+      /* opsional jika offline */
+    } finally {
+      setCampaignsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadCampaigns();
+  }, [loadCampaigns]);
+
+  const handleCreateCampaign = async (e) => {
+    e.preventDefault();
+    if (!campForm.name.trim()) return;
+    setCreatingCampaign(true);
+    try {
+      await api.createCampaign({
+        name: campForm.name.trim(),
+        objective: campForm.objective.trim() || 'Engagement',
+        start_date: campForm.start_date,
+        end_date: campForm.end_date,
+        message: campForm.message.trim(),
+      });
+      onNotify?.('success', 'Kampanye baru berhasil dibuat.');
+      setCampForm((prev) => ({ ...prev, name: '', message: '' }));
+      setShowCampaignForm(false);
+      await loadCampaigns();
+    } catch (err) {
+      onNotify?.('error', err.message, 'Gagal membuat kampanye');
+    } finally {
+      setCreatingCampaign(false);
+    }
+  };
+
+  const handlePlanCampaign = async (camp) => {
+    setCampaignBusyId(camp.id);
+    try {
+      const res = await api.planCampaign(camp.id, 5);
+      onNotify?.('success', `${res.created?.length || 0} ide konten kampanye ditambahkan ke kalender.`);
+      await Promise.all([loadCampaigns(), onReloadCalendar?.()]);
+    } catch (err) {
+      onNotify?.('error', err.message, 'Gagal menyusun kalender kampanye');
+    } finally {
+      setCampaignBusyId(null);
+    }
+  };
+
+  const handleToggleCampaignStatus = async (camp) => {
+    const nextStatus = camp.status === 'active' ? 'completed' : 'active';
+    setCampaignBusyId(camp.id);
+    try {
+      await api.updateCampaign(camp.id, { status: nextStatus });
+      onNotify?.('success', `Status kampanye diubah ke ${nextStatus}.`);
+      await loadCampaigns();
+    } catch (err) {
+      onNotify?.('error', err.message, 'Gagal memperbarui status kampanye');
+    } finally {
+      setCampaignBusyId(null);
+    }
+  };
 
   const counts = useMemo(
     () => ({
@@ -105,6 +197,120 @@ export default function Strategy({ items = [], loading, onRegenerate, onStatusCh
         onChange={setFilter}
         items={FILTERS.map((item) => ({ ...item, count: counts[item.key] }))}
       />
+
+      <Card>
+        <CardHeader
+          title="Kampanye Terarah"
+          description="Kelompokkan strategi konten ke dalam kampanye berjangka dengan tujuan spesifik."
+          icon={Megaphone}
+          actions={
+            <Button
+              size="sm"
+              variant="secondary"
+              icon={Plus}
+              onClick={() => setShowCampaignForm((v) => !v)}
+            >
+              {showCampaignForm ? 'Tutup form' : 'Buat kampanye'}
+            </Button>
+          }
+        />
+        {showCampaignForm && (
+          <form onSubmit={handleCreateCampaign} className="grid grid-cols-1 gap-3 border-b border-line bg-canvas p-4 sm:grid-cols-2">
+            <Field label="Nama Kampanye" htmlFor="camp-name">
+              <Input
+                id="camp-name"
+                value={campForm.name}
+                onChange={(e) => setCampForm((p) => ({ ...p, name: e.target.value }))}
+                placeholder="Contoh: Promo Akhir Tahun 2026"
+                required
+              />
+            </Field>
+            <Field label="Tujuan (Objective)" htmlFor="camp-obj">
+              <Input
+                id="camp-obj"
+                value={campForm.objective}
+                onChange={(e) => setCampForm((p) => ({ ...p, objective: e.target.value }))}
+                placeholder="Contoh: Leads & Konversi"
+                required
+              />
+            </Field>
+            <Field label="Tanggal Mulai" htmlFor="camp-start">
+              <Input
+                id="camp-start"
+                type="date"
+                value={campForm.start_date}
+                onChange={(e) => setCampForm((p) => ({ ...p, start_date: e.target.value }))}
+                required
+              />
+            </Field>
+            <Field label="Tanggal Selesai" htmlFor="camp-end">
+              <Input
+                id="camp-end"
+                type="date"
+                value={campForm.end_date}
+                onChange={(e) => setCampForm((p) => ({ ...p, end_date: e.target.value }))}
+                required
+              />
+            </Field>
+            <div className="sm:col-span-2">
+              <Field label="Pesan Utama (opsional)" htmlFor="camp-msg">
+                <Input
+                  id="camp-msg"
+                  value={campForm.message}
+                  onChange={(e) => setCampForm((p) => ({ ...p, message: e.target.value }))}
+                  placeholder="Fokus pesan atau CTA kampanye"
+                />
+              </Field>
+            </div>
+            <div className="flex justify-end sm:col-span-2">
+              <Button type="submit" size="sm" loading={creatingCampaign}>Simpan kampanye</Button>
+            </div>
+          </form>
+        )}
+        <div className="p-4">
+          {campaignsLoading && campaigns.length === 0 ? (
+            <p className="text-xs text-ink-muted">Memuat kampanye…</p>
+          ) : campaigns.length === 0 ? (
+            <p className="text-xs text-ink-muted">
+              Belum ada kampanye. Buat kampanye untuk menjadwalkan ide konten otomatis sesuai periode dan tujuan.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+              {campaigns.map((camp) => (
+                <div key={camp.id} className="flex flex-col justify-between gap-2 rounded-xl border border-line bg-canvas p-3">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="truncate text-sm font-semibold text-ink">{camp.name}</p>
+                      <Badge tone={camp.status === 'active' ? 'success' : 'neutral'}>{camp.status}</Badge>
+                    </div>
+                    <p className="mt-0.5 text-xs text-ink-muted">{camp.objective} · {camp.start_date} s/d {camp.end_date}</p>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {camp.status !== 'completed' && camp.status !== 'cancelled' && (
+                      <Button
+                        size="xs"
+                        icon={Sparkles}
+                        loading={campaignBusyId === camp.id}
+                        onClick={() => handlePlanCampaign(camp)}
+                      >
+                        Buat 5 ide kalender
+                      </Button>
+                    )}
+                    <Button
+                      size="xs"
+                      variant="secondary"
+                      disabled={campaignBusyId === camp.id}
+                      onClick={() => handleToggleCampaignStatus(camp)}
+                    >
+                      {camp.status === 'active' ? 'Selesaikan' : 'Aktifkan'}
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </Card>
 
       {loading ? (
         <div className="space-y-3">
@@ -197,30 +403,7 @@ export default function Strategy({ items = [], loading, onRegenerate, onStatusCh
                         </div>
 
                         <div className="flex shrink-0 flex-wrap items-center gap-1.5 lg:pl-4">
-                          {item.status === 'draft' && (
-                            <>
-                              <Button
-                                size="sm"
-                                variant="success"
-                                icon={Check}
-                                loading={itemBusy}
-                                onClick={() => handleStatus(item, 'approved')}
-                              >
-                                Setujui
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                icon={X}
-                                disabled={itemBusy}
-                                onClick={() => handleStatus(item, 'rejected')}
-                              >
-                                Tolak
-                              </Button>
-                            </>
-                          )}
-
-                          {item.status === 'awaiting_approval' && (
+                          {NEEDS_ACTION.has(item.status) && (
                             <>
                               <Button
                                 size="sm"

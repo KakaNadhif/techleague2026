@@ -4,18 +4,29 @@ import {
   Database,
   ExternalLink,
   Info,
-  KeyRound,
+  LogOut,
   RefreshCw,
   Server,
   ShieldCheck,
   Trash2,
+  UserCheck,
 } from 'lucide-react';
 import { api } from '../api';
 import { Alert, Badge, Button, Card, CardHeader, Field, Input, PageHeader, Spinner } from '../components/ui';
 import { fmtTime } from '../lib/format';
 import { cn } from '../lib/utils';
 
-export default function Settings({ apiKeyInput, setApiKeyInput, apiKeySet, apiKeyRequired = true, onSaveApiKey, onClearApiKey, online }) {
+export default function Settings({
+  apiKeyInput,
+  setApiKeyInput,
+  apiKeySet,
+  apiKeyRequired = true,
+  onSaveApiKey,
+  onClearApiKey,
+  authUser,
+  onLogout,
+  online,
+}) {
   const [health, setHealth] = useState(null);
   const [ops, setOps] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -51,56 +62,77 @@ export default function Settings({ apiKeyInput, setApiKeyInput, apiKeySet, apiKe
     <div className="space-y-4">
       <PageHeader
         title="Pengaturan"
-        description="Kunci akses dan status layanan. Pengaturan rahasia server tidak dapat diubah dari antarmuka."
+        description="Sesi akun aktif dan status layanan. Pengaturan rahasia server tidak dapat diubah dari antarmuka."
       />
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Card>
           <CardHeader
-            title="Kunci API"
-            description={apiKeyRequired
-              ? 'Dibutuhkan agar aplikasi boleh membuat konten, menyetujui, dan memposting.'
-              : 'Server lokal tidak mewajibkan kunci ini. Isi hanya bila backend dijalankan dengan GTNIC_API_KEY.'}
-            icon={KeyRound}
-            actions={<Badge tone={apiKeySet ? 'success' : 'warning'}>{apiKeySet ? 'Tersimpan' : 'Belum diatur'}</Badge>}
+            title="Sesi &amp; Akun Aktif"
+            description="Autentikasi web menggunakan sesi token otomatis tanpa perlu memasukkan X-API-Key secara manual."
+            icon={UserCheck}
+            actions={<Badge tone={authUser || apiKeySet || !apiKeyRequired ? 'success' : 'warning'}>{authUser ? 'Terautentikasi' : apiKeySet ? 'API Key' : 'Mode Terbuka'}</Badge>}
           />
-          <form onSubmit={submitKey} className="space-y-3 p-5">
-            <Field
-              label="X-API-Key"
-              htmlFor="api-key"
-              hint="Kunci disimpan hanya di browser ini (localStorage) dan tidak dikirim pada permintaan baca."
-            >
-              <Input
-                id="api-key"
-                type="password"
-                autoComplete="off"
-                spellCheck="false"
-                value={apiKeyInput}
-                onChange={(event) => setApiKeyInput(event.target.value)}
-                placeholder="Masukkan kunci API dari admin server"
-              />
-            </Field>
-
-            {saved && (
-              <Alert tone="success">
-                <span className="flex items-center gap-1.5">
-                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> Kunci API {apiKeyInput ? 'disimpan' : 'dihapus'}.
-                </span>
+          <div className="space-y-4 p-5">
+            {authUser ? (
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-canvas p-4">
+                <div>
+                  <p className="text-sm font-semibold text-ink">{authUser.name}</p>
+                  <p className="text-xs text-ink-muted">
+                    Username: <span className="font-mono">{authUser.username}</span> · Peran:{' '}
+                    <span className="font-semibold capitalize">{authUser.role}</span>
+                  </p>
+                </div>
+                {onLogout && (
+                  <Button type="button" variant="secondary" icon={LogOut} onClick={onLogout}>
+                    Keluar
+                  </Button>
+                )}
+              </div>
+            ) : (
+              <Alert tone="info">
+                Anda terhubung tanpa sesi login pengguna (menggunakan {apiKeySet ? 'X-API-Key' : 'mode development terbuka'}).
               </Alert>
             )}
 
-            <div className="flex flex-wrap gap-2">
-              <Button type="submit" icon={ShieldCheck}>Simpan kunci</Button>
-              <Button type="button" variant="secondary" icon={Trash2} onClick={onClearApiKey} disabled={!apiKeySet}>
-                Hapus kunci
-              </Button>
-            </div>
+            <details className="rounded-xl border border-line bg-canvas p-3">
+              <summary className="cursor-pointer text-xs font-medium text-ink-muted">
+                Opsi Lanjutan: X-API-Key (khusus integrasi / admin)
+              </summary>
+              <form onSubmit={submitKey} className="mt-3 space-y-3">
+                <Field
+                  label="X-API-Key"
+                  htmlFor="api-key"
+                  hint="Opsional jika sudah login dengan akun. Disimpan hanya di browser ini (localStorage)."
+                >
+                  <Input
+                    id="api-key"
+                    type="password"
+                    autoComplete="off"
+                    spellCheck="false"
+                    value={apiKeyInput}
+                    onChange={(event) => setApiKeyInput(event.target.value)}
+                    placeholder="Masukkan kunci API (opsional)"
+                  />
+                </Field>
 
-            <p className="rounded-xl bg-canvas p-3 text-[11px] leading-relaxed text-ink-muted">
-              Jangan bagikan kunci ini. Jika kunci bocor, minta admin menggantinya di server. Aplikasi tidak pernah
-              menampilkan kembali kunci yang sudah tersimpan.
-            </p>
-          </form>
+                {saved && (
+                  <Alert tone="success">
+                    <span className="flex items-center gap-1.5">
+                      <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> Kunci API {apiKeyInput ? 'disimpan' : 'dihapus'}.
+                    </span>
+                  </Alert>
+                )}
+
+                <div className="flex flex-wrap gap-2">
+                  <Button type="submit" size="sm" icon={ShieldCheck}>Simpan kunci</Button>
+                  <Button type="button" size="sm" variant="secondary" icon={Trash2} onClick={onClearApiKey} disabled={!apiKeySet}>
+                    Hapus kunci
+                  </Button>
+                </div>
+              </form>
+            </details>
+          </div>
         </Card>
 
         <Card>

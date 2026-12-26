@@ -17,11 +17,29 @@ export const mediaUrl = (path) => {
   }
 };
 const API_KEY_STORAGE = 'gtnic-api-key';
+const AUTH_TOKEN_STORAGE = 'gtnic-auth-token';
+const AUTH_USER_STORAGE = 'gtnic-auth-user';
+
+const readAuthUser = () => {
+  try {
+    const raw = window.localStorage.getItem(AUTH_USER_STORAGE);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
 
 const protectedHeaders = (headers = {}) => {
+  const token = window.localStorage.getItem(AUTH_TOKEN_STORAGE);
   const key = window.localStorage.getItem(API_KEY_STORAGE);
-  const user = window.localStorage.getItem('gtnic_user_name');
-  return { ...headers, ...(key ? { 'X-API-Key': key } : {}), ...(user ? { 'X-User-Name': user } : {}) };
+  const authUser = readAuthUser();
+  const user = authUser?.name || window.localStorage.getItem('gtnic_user_name');
+  return {
+    ...headers,
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(key ? { 'X-API-Key': key } : {}),
+    ...(user ? { 'X-User-Name': user } : {}),
+  };
 };
 
 const readError = async (res, fallback) => {
@@ -41,7 +59,13 @@ const request = async (path, options = {}) => {
   const mergedHeaders = protectedHeaders(options.headers || {});
   const mergedOptions = { ...options, headers: mergedHeaders };
   try {
-    return await fetch(`${API_BASE}${path}`, mergedOptions);
+    const res = await fetch(`${API_BASE}${path}`, mergedOptions);
+    if (res.status === 401 && !path.startsWith('/api/v1/auth/')) {
+      window.localStorage.removeItem(AUTH_TOKEN_STORAGE);
+      window.localStorage.removeItem(AUTH_USER_STORAGE);
+      window.dispatchEvent(new CustomEvent('gtnic:unauthorized'));
+    }
+    return res;
   } catch (err) {
     // AbortError bukan kegagalan koneksi: teruskan apa adanya supaya pemanggil bisa
     // membedakan "dibatalkan pengguna" dari "backend tidak bisa dihubungi".
@@ -292,23 +316,6 @@ export const api = {
   },
 
   // ---- Alur persetujuan publikasi (Pusat Otomatisasi & preview konten) ----
-  // Siapkan draf publikasi untuk sebuah run. Backend TIDAK memanggil Instagram di sini.
-  preparePublication: async (runId, options = {}) => {
-    const res = await request(`/api/v1/runs/${runId}/publication`, {
-      method: 'POST',
-      headers: protectedHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify(options),
-    });
-    if (!res.ok) throw await readError(res, 'Gagal menyiapkan draf publikasi');
-    return res.json();
-  },
-
-  getRunPublication: async (runId) => {
-    const res = await request(`/api/v1/runs/${runId}/publication`);
-    if (!res.ok) throw await readError(res, 'Gagal mengambil status publikasi');
-    return res.json();
-  },
-
   // Edit caption/hashtag/gambar/jadwal sebelum disetujui.
   updatePublication: async (pubId, patch) => {
     const res = await request(`/api/v1/publications/${pubId}`, {
@@ -358,14 +365,6 @@ export const api = {
       body: JSON.stringify(options),
     });
     if (!res.ok) throw await readError(res, 'Gagal menyetujui semua konten');
-    return res.json();
-  },
-
-  getPublications: async ({ status, limit = 50 } = {}) => {
-    const params = new URLSearchParams({ limit: String(limit) });
-    if (status) params.set('status', status);
-    const res = await request(`/api/v1/publications?${params}`);
-    if (!res.ok) throw await readError(res, 'Gagal mengambil daftar publikasi');
     return res.json();
   },
 
@@ -434,10 +433,39 @@ export const api = {
     return res.json();
   },
 
-  // ---- Diagnostik integrasi Instagram ----
-  getInstagramStatus: async () => {
-    const res = await request('/api/v1/integrations/instagram/status');
-    if (!res.ok) throw await readError(res, 'Gagal memeriksa koneksi Instagram');
+  // ---- Manajemen Kampanye ----
+  getCampaigns: async (status) => {
+    const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+    const res = await request(`/api/v1/campaigns${qs}`);
+    if (!res.ok) throw await readError(res, 'Gagal mengambil daftar kampanye');
+    return res.json();
+  },
+
+  createCampaign: async (payload) => {
+    const res = await request('/api/v1/campaigns', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw await readError(res, 'Gagal membuat kampanye');
+    return res.json();
+  },
+
+  updateCampaign: async (cid, payload) => {
+    const res = await request(`/api/v1/campaigns/${cid}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw await readError(res, 'Gagal memperbarui kampanye');
+    return res.json();
+  },
+
+  planCampaign: async (cid, posts = 5) => {
+    const res = await request(`/api/v1/campaigns/${cid}/plan?posts=${encodeURIComponent(posts)}`, {
+      method: 'POST',
+    });
+    if (!res.ok) throw await readError(res, 'Gagal menyusun item kalender kampanye');
     return res.json();
   },
 
@@ -447,11 +475,61 @@ export const api = {
     return res.json();
   },
 
-  // Server memberi tahu apakah header X-API-Key diwajibkan pada konfigurasi ini.
+  // Server memberi tahu apakah login / API key diwajibkan dan opsi akun demo yang tersedia.
   getAuthStatus: async () => {
     const res = await request('/api/v1/auth/status');
     if (!res.ok) throw await readError(res, 'Gagal membaca status autentikasi');
     return res.json();
+  },
+
+  login: async (username, password) => {
+    const res = await request('/api/v1/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+    });
+    if (!res.ok) throw await readError(res, 'Login gagal');
+    const data = await res.json();
+    api.setAuthSession(data.access_token, data.user);
+    return data;
+  },
+
+  demoLogin: async (role = 'admin') => {
+    const res = await request('/api/v1/auth/demo', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role }),
+    });
+    if (!res.ok) throw await readError(res, 'Login demo gagal');
+    const data = await res.json();
+    api.setAuthSession(data.access_token, data.user);
+    return data;
+  },
+
+  getMe: async () => {
+    const res = await request('/api/v1/auth/me');
+    if (!res.ok) throw await readError(res, 'Sesi tidak valid');
+    return res.json();
+  },
+
+  getAuthToken: () => window.localStorage.getItem(AUTH_TOKEN_STORAGE) || '',
+
+  getAuthUser: () => readAuthUser(),
+
+  setAuthSession: (token, user) => {
+    if (token) window.localStorage.setItem(AUTH_TOKEN_STORAGE, token);
+    else window.localStorage.removeItem(AUTH_TOKEN_STORAGE);
+    if (user) {
+      window.localStorage.setItem(AUTH_USER_STORAGE, JSON.stringify(user));
+      if (user.name) window.localStorage.setItem('gtnic_user_name', user.name);
+    } else {
+      window.localStorage.removeItem(AUTH_USER_STORAGE);
+    }
+  },
+
+  clearAuthSession: () => {
+    window.localStorage.removeItem(AUTH_TOKEN_STORAGE);
+    window.localStorage.removeItem(AUTH_USER_STORAGE);
   },
 
   // Khusus mode lokal: backend mengirim kunci API-nya sendiri untuk UI di mesin

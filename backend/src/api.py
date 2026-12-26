@@ -1824,14 +1824,61 @@ def health():
     return {"status": "ok", "scheduler_enabled": config.opt("SCHEDULER_ENABLED", "false").lower() == "true"}
 
 
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class DemoLoginRequest(BaseModel):
+    role: str = "admin"
+
+
 @app.get("/api/v1/auth/status")
 def auth_status():
-    """Apakah endpoint terproteksi membutuhkan header X-API-Key pada server ini.
+    """Status autentikasi server untuk UI login dan mode demo."""
+    required = bool(auth.get_configured_api_key())
+    return {
+        "key_required": required,
+        "login_required": required,
+        "demo_enabled": auth.is_demo_login_enabled(),
+        "demo_accounts": auth.list_demo_accounts(),
+    }
 
-    Frontend memakai ini supaya tidak memperingatkan "kunci API belum diatur"
-    ketika server berjalan dalam mode development terbuka.
-    """
-    return {"key_required": bool(auth.get_configured_api_key())}
+
+@app.post("/api/v1/auth/login")
+def auth_login(body: LoginRequest):
+    """Autentikasi username/password dan kembalikan Bearer session token."""
+    user = auth.authenticate_user(body.username, body.password)
+    if not user:
+        raise HTTPException(status_code=401, detail="Username atau password salah.")
+    token = auth.create_access_token(user)
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "expires_in": auth.TOKEN_TTL_SECONDS,
+        "user": user,
+    }
+
+
+@app.post("/api/v1/auth/demo")
+def auth_demo_login(body: DemoLoginRequest = DemoLoginRequest()):
+    """Login 1-klik untuk akun demo (juri/reviewer) tanpa perlu memasukkan X-API-Key."""
+    user = auth.authenticate_demo(body.role)
+    if not user:
+        raise HTTPException(status_code=404, detail="Mode login demo tidak diaktifkan.")
+    token = auth.create_access_token(user)
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "expires_in": auth.TOKEN_TTL_SECONDS,
+        "user": user,
+    }
+
+
+@app.get("/api/v1/auth/me")
+def auth_me(user: dict = Depends(auth.get_current_user)):
+    """Mengembalikan profil pengguna dari sesi token atau API key yang aktif."""
+    return {"user": user}
 
 
 @app.get("/api/v1/auth/dev-key")

@@ -1,9 +1,9 @@
-import { KeyRound, Menu } from 'lucide-react';
+import { LogOut, Menu, UserCheck } from 'lucide-react';
 import NotificationBell from './NotificationBell';
 import { cn } from '../lib/utils';
 
-export default function Topbar({ meta, onMenu, brandName, apiKeySet, apiKeyRequired = true, onOpenSettings }) {
-  const initial = (brandName || 'GT').trim().slice(0, 2).toUpperCase();
+export default function Topbar({ meta, onMenu, brandName, apiKeySet, apiKeyRequired = true, authUser, onLogout, onOpenSettings }) {
+  const initial = (authUser?.name || brandName || 'GT').trim().slice(0, 2).toUpperCase();
   const keyOk = apiKeySet || !apiKeyRequired;
 
   return (
@@ -35,13 +35,26 @@ export default function Topbar({ meta, onMenu, brandName, apiKeySet, apiKeyRequi
                 ? 'border-success-100 bg-success-50 text-success-700 hover:bg-success-100/70'
                 : 'border-warning-100 bg-warning-50 text-warning-700 hover:bg-warning-100/70'
             )}
-            title={keyOk ? 'Aksi yang mengubah data diizinkan server' : 'Kunci API belum diatur — aksi yang mengubah data akan gagal'}
+            title={authUser ? `Masuk sebagai ${authUser.name} (${authUser.role})` : 'Sesi aktif'}
           >
-            <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-            {keyOk ? 'API tersambung' : 'API belum diatur'}
+            <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            {authUser ? `${authUser.name} (${authUser.role})` : keyOk ? 'Sesi aktif' : 'Belum masuk'}
           </button>
 
           <NotificationBell />
+
+          {authUser && onLogout && (
+            <button
+              type="button"
+              onClick={onLogout}
+              title="Keluar dari sesi"
+              aria-label="Keluar dari sesi"
+              className="flex h-10 items-center gap-1.5 rounded-xl border border-line px-2.5 text-xs font-medium text-ink-muted transition hover:bg-soft hover:text-ink"
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden md:inline">Keluar</span>
+            </button>
+          )}
 
           <button
             type="button"

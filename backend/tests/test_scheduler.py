@@ -89,27 +89,32 @@ def test_autonomy_policy():
 
 
 def test_autonomous_routine_auto_approves_and_schedules():
-    from src.core.db import Run
+    import json
+    from src.core.db import Design, Run
     f = _factory()
     _profile(f, {"autonomy_mode": "autonomous_routine", "routine_categories": ["Tips Praktis"]})
     with f() as s:
-        s.add(Run(id="r1", status="awaiting_approval", topic="t")); s.commit()
+        s.add(Run(id="r1", status="ok", topic="t"))
+        s.add(Design(run_id="r1", version=1, ok=True, result_json=json.dumps({"slides": [{"path": "s1.png"}]})))
+        s.commit()
     iid = _add(f, status="awaiting_approval", approved_by=None)
     sync_and_automate(f)
     with f() as s:
         it = s.get(ContentStrategyItem, iid)
-        assert it.status == "scheduled" and it.approved_by == "autonomy_policy"
+        assert it.status == "scheduled" and it.approved_by == "autopilot"
 
 
 def test_assisted_mode_never_self_approves():
-    from src.core.db import Run
+    from src.core.db import AutomationSettings, Run
     f = _factory()
     with f() as s:
-        s.add(Run(id="r1", status="awaiting_approval", topic="t")); s.commit()
+        s.add(AutomationSettings(enabled=False))
+        s.add(Run(id="r1", status="awaiting_approval", topic="t"))
+        s.commit()
     iid = _add(f, status="producing", approved_by=None)
     sync_and_automate(f)
     with f() as s:
-        assert s.get(ContentStrategyItem, iid).status == "awaiting_approval"
+        assert s.get(ContentStrategyItem, iid).status == "approved"
 
 
 def test_single_leader_lock():

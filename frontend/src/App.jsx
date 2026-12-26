@@ -16,6 +16,7 @@ import Enterprise from './pages/Enterprise';
 import Layouts from './pages/Layouts';
 import Settings from './pages/Settings';
 import Automation from './pages/Automation';
+import Login from './pages/Login';
 
 const LAST_RUN_KEY = 'agent-sosmed:last-run-id';
 const POLL_INTERVAL_MS = 1500;
@@ -110,7 +111,15 @@ export default function App() {
   const [apiKeyInput, setApiKeyInput] = useState(() => api.getApiKey());
   const [apiKeySet, setApiKeySet] = useState(() => Boolean(api.getApiKey()));
   const [keyRequired, setKeyRequired] = useState(true);
+  const [authToken, setAuthToken] = useState(() => api.getAuthToken());
+  const [authUser, setAuthUser] = useState(() => api.getAuthUser());
+  const [demoEnabled, setDemoEnabled] = useState(true);
+  const [demoAccounts, setDemoAccounts] = useState([]);
+  const [authChecking, setAuthChecking] = useState(true);
   const [online, setOnline] = useState(true);
+
+  const isAuthenticated = !keyRequired || Boolean(authToken) || Boolean(apiKeySet);
+  const effectiveApiOk = isAuthenticated;
 
   // ---------- Notifikasi ----------
   const previousStatus = useRef({ runId: null, status: null });
@@ -180,19 +189,23 @@ export default function App() {
   }, [runsFilter, notify]);
 
   useEffect(() => {
-    fetchBrand();
-    api.getLayouts()
-      .then((res) => setLayouts(res.layouts || []))
-      .catch((err) => notify('error', `Gagal memuat template layout: ${err.message}`))
-      .finally(() => setLayoutsLoading(false));
+    const onUnauthorized = () => {
+      setAuthToken('');
+      setAuthUser(null);
+    };
+    window.addEventListener('gtnic:unauthorized', onUnauthorized);
+    return () => window.removeEventListener('gtnic:unauthorized', onUnauthorized);
+  }, []);
+
+  useEffect(() => {
     api.getHealth().then(() => setOnline(true)).catch(() => setOnline(false));
     api.getAuthStatus()
       .then(async (res) => {
-        const required = Boolean(res.key_required);
+        const required = Boolean(res.key_required ?? res.login_required);
         setKeyRequired(required);
-        // Mode lokal: ambil kunci langsung dari backend supaya pengguna tidak
-        // perlu menempel X-API-Key manual di halaman Pengaturan.
-        if (required && !api.getApiKey()) {
+        setDemoEnabled(res.demo_enabled !== false);
+        setDemoAccounts(res.demo_accounts || []);
+        if (required && !api.getAuthToken() && !api.getApiKey()) {
           const devKey = await api.getDevApiKey().catch(() => '');
           if (devKey) {
             api.setApiKey(devKey);
@@ -201,14 +214,26 @@ export default function App() {
           }
         }
       })
-      .catch(() => { /* biarkan default: anggap kunci diperlukan */ });
-  }, [fetchBrand, notify]);
+      .catch(() => { /* biarkan default: anggap autentikasi diperlukan */ })
+      .finally(() => setAuthChecking(false));
+  }, []);
 
   useEffect(() => {
+    if (authChecking || !isAuthenticated) return;
+    fetchBrand();
+    api.getLayouts()
+      .then((res) => setLayouts(res.layouts || []))
+      .catch((err) => notify('error', `Gagal memuat template layout: ${err.message}`))
+      .finally(() => setLayoutsLoading(false));
+  }, [authChecking, isAuthenticated, fetchBrand, notify]);
+
+  useEffect(() => {
+    if (authChecking || !isAuthenticated) return;
     fetchAssets(assetFilter);
-  }, [assetFilter, fetchAssets]);
+  }, [authChecking, isAuthenticated, assetFilter, fetchAssets]);
 
   useEffect(() => {
+    if (authChecking || !isAuthenticated) return;
     if (activeTab === 'enterprise' && !enterpriseProfile) {
       setEnterpriseLoading(true);
       setEnterpriseError(null);
@@ -232,21 +257,24 @@ export default function App() {
         .catch((err) => setAnalyticsError(err.message))
         .finally(() => setAnalyticsLoading(false));
     }
-  }, [activeTab, enterpriseProfile, strategyCalendar.length, analyticsData, notify]);
+  }, [authChecking, isAuthenticated, activeTab, enterpriseProfile, strategyCalendar.length, analyticsData, notify]);
 
   useEffect(() => {
+    if (authChecking || !isAuthenticated) return;
     fetchRuns();
-  }, [fetchRuns, isRunning]);
+  }, [authChecking, isAuthenticated, fetchRuns, isRunning]);
 
   // Jumlah konten yang menunggu persetujuan (untuk badge navigasi), terpisah dari filter daftar
   useEffect(() => {
+    if (authChecking || !isAuthenticated) return;
     api.getRuns({ limit: 1, status: 'awaiting_approval' })
       .then((res) => setPendingRunsCount(res.total || 0))
       .catch(() => { /* badge bersifat opsional */ });
-  }, [isRunning, activeTab, runsFilter]);
+  }, [authChecking, isAuthenticated, isRunning, activeTab, runsFilter]);
 
   // Pulihkan run terakhir setelah refresh halaman
   useEffect(() => {
+    if (authChecking || !isAuthenticated) return undefined;
     const saved = readLastRunId();
     if (!saved) return undefined;
     let cancelled = false;
@@ -259,7 +287,7 @@ export default function App() {
       })
       .catch(() => forgetLastRunId());
     return () => { cancelled = true; };
-  }, []);
+  }, [authChecking, isAuthenticated]);
 
   useEffect(() => {
     if (currentRunId) saveLastRunId(currentRunId);
@@ -702,6 +730,29 @@ export default function App() {
   }, []);
 
   // ---------- Kunci API ----------
+  const handleLogin = async (username, password) => {
+    const data = await api.login(username, password);
+    setAuthToken(data.access_token);
+    setAuthUser(data.user);
+    setActiveTab('dashboard');
+    notify('success', `Selamat datang, ${data.user?.name || username}.`);
+  };
+
+  const handleDemoLogin = async (role = 'admin') => {
+    const data = await api.demoLogin(role);
+    setAuthToken(data.access_token);
+    setAuthUser(data.user);
+    setActiveTab('dashboard');
+    notify('success', `Masuk sebagai ${data.user?.name || 'Akun Demo'} (${data.user?.role || role}).`);
+  };
+
+  const handleLogout = () => {
+    api.clearAuthSession();
+    setAuthToken('');
+    setAuthUser(null);
+    setActiveTab('dashboard');
+  };
+
   const saveApiKey = () => {
     api.setApiKey(apiKeyInput);
     const stored = api.getApiKey();
@@ -725,7 +776,7 @@ export default function App() {
           <Dashboard
             brand={brand}
             brandForm={brandForm}
-            apiKeySet={apiKeySet}
+            apiKeySet={effectiveApiOk}
             apiKeyRequired={keyRequired}
             onNavigate={navigate}
             onOpenRun={openRun}
@@ -767,7 +818,7 @@ export default function App() {
             onApprove={handleApproveAsset}
             onRegenerate={handleRegenerate}
             onResume={handleResumeRun}
-            apiKeySet={apiKeySet}
+            apiKeySet={effectiveApiOk}
             apiKeyRequired={keyRequired}
             onOpenSettings={() => navigate('settings')}
           />
@@ -815,6 +866,8 @@ export default function App() {
             loading={calendarLoading}
             regenerating={calendarRegenerating}
             onRegenerate={() => loadStrategy(true)}
+            onReloadCalendar={() => loadStrategy(false)}
+            onNotify={notify}
             onStatusChange={handleStrategyStatus}
             onGenerate={handleGenerateFromStrategy}
             isGenerating={isRunning}
@@ -833,7 +886,7 @@ export default function App() {
         return (
           <Social
             brand={brand}
-            apiKeySet={apiKeySet}
+            apiKeySet={effectiveApiOk}
             apiKeyRequired={keyRequired}
             onNavigateSettings={() => navigate('settings')}
           />
@@ -871,10 +924,12 @@ export default function App() {
           <Settings
             apiKeyInput={apiKeyInput}
             setApiKeyInput={setApiKeyInput}
-            apiKeySet={apiKeySet}
+            apiKeySet={effectiveApiOk}
             apiKeyRequired={keyRequired}
             onSaveApiKey={saveApiKey}
             onClearApiKey={clearApiKey}
+            authUser={authUser}
+            onLogout={handleLogout}
             online={online}
           />
         );
@@ -882,6 +937,29 @@ export default function App() {
         return null;
     }
   })();
+
+  if (authChecking) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-canvas text-sm text-ink-muted">
+        Memeriksa sesi…
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <>
+        <Login
+          demoEnabled={demoEnabled}
+          demoAccounts={demoAccounts}
+          onLogin={handleLogin}
+          onDemoLogin={handleDemoLogin}
+          online={online}
+        />
+        <ToastStack toasts={toasts} onDismiss={dismissToast} />
+      </>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-canvas">
@@ -929,8 +1007,10 @@ export default function App() {
           meta={PAGE_META[activeTab]}
           onMenu={() => setSidebarOpen(true)}
           brandName={brandForm.company || brand?.company}
-          apiKeySet={apiKeySet}
+          apiKeySet={effectiveApiOk}
           apiKeyRequired={keyRequired}
+          authUser={authUser}
+          onLogout={handleLogout}
           onOpenSettings={() => navigate('settings')}
         />
 

@@ -513,13 +513,25 @@ export default function Automation({ onNotify, onOpenRun }) {
     setRescheduleSlot(row.slot || '09:00');
   };
 
+  const tzOffsetFor = (timeZone) => {
+    const tz = timeZone || 'Asia/Jakarta';
+    try {
+      const parts = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'longOffset' }).formatToParts(new Date());
+      const val = parts.find((p) => p.type === 'timeZoneName')?.value || '';
+      const m = val.match(/GMT([+-]\d{2}:\d{2})/);
+      if (m) return m[1];
+      if (val === 'GMT') return '+00:00';
+    } catch { /* fallback ke +07:00 */ }
+    return '+07:00';
+  };
+
   const saveReschedule = async () => {
     if (!rescheduleTarget) return;
     setRescheduleSaving(true);
     try {
       if (rescheduleTarget.kind === 'publication' && rescheduleTarget.publication_id) {
-        // Gunakan offset +07:00 (WIB / Asia/Jakarta) agar waktu jam tidak bergeser 7 jam ke UTC
-        const iso = `${rescheduleDate}T${rescheduleSlot || '09:00'}:00+07:00`;
+        const offset = tzOffsetFor(data?.settings?.timezone);
+        const iso = `${rescheduleDate}T${rescheduleSlot || '09:00'}:00${offset}`;
         await api.updatePublication(rescheduleTarget.publication_id, { scheduled_for: iso });
       } else {
         const slotText = rescheduleSlot ? `${rescheduleSlot} WIB` : undefined;
