@@ -90,7 +90,7 @@ Frontend runs at `http://localhost:5173` (proxying `/api` to `http://localhost:8
 ## Usage Example
 
 1. Open `http://localhost:5173` (or the live deployment URL).
-2. On the **Login** screen, click **"Masuk sebagai Akun Demo (admin)"** (or sign in with `demo` / `demo123`).
+2. On the **Login** screen, sign in with the demo credentials below (`demo` / `demo123`).
 3. Configure your business profile in **Brand & Aset** and **Profil Enterprise**.
 4. Go to **Kalender Strategi** to create a campaign or generate a 7-day content plan, then approve items (**Human-in-the-Loop**).
 5. Trigger content production (**Buat Konten** or **Pusat Otomatisasi**), inspect QC & preview slides/video, and approve for scheduled or immediate Instagram publishing.
@@ -115,11 +115,7 @@ For jury evaluation and smoke testing on the web UI:
 
 | Role | Username | Password | Capabilities |
 |---|---|---|---|
-| **Admin** | `demo` | `demo123` | Full access (Brand, Strategy, Production, Approval, Publish, Automation) |
-| **Approver** | `approver` | `approver123` | Review & Human-in-the-Loop approval workflow |
-| **Editor** | `editor` | `editor123` | Strategy, content generation, and asset management |
-
-A **1-click Demo Login** button is also available directly on the Login page.
+| **Admin (Jury Demo)** | `demo` | `demo123` | Full access (Brand, Strategy, Production, Approval, Publish, Automation) |
 
 ---
 

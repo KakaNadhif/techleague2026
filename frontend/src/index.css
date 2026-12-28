@@ -261,4 +261,46 @@
   .safe-bottom {
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
+
+  .bg-dot-matrix {
+    background-image: radial-gradient(rgba(27, 148, 203, 0.16) 1px, transparent 1px);
+    background-size: 22px 22px;
+  }
+}
+
+@keyframes orbit-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes orbit-spin-reverse {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+@keyframes portal-scan {
+  0%, 100% { transform: translateY(-20%); opacity: 0; }
+  15%, 85% { opacity: 0.45; }
+  50% { transform: translateY(115%); opacity: 0.6; }
+}
+
+@keyframes portal-breathe {
+  0%, 100% { transform: scale(1.03); }
+  50% { transform: scale(1.08); }
+}
+
+.animate-orbit {
+  animation: orbit-spin 36s linear infinite;
+}
+
+.animate-orbit-reverse {
+  animation: orbit-spin-reverse 52s linear infinite;
+}
+
+.animate-portal-scan {
+  animation: portal-scan 7s ease-in-out infinite;
+}
+
+.animate-portal-breathe {
+  animation: portal-breathe 14s ease-in-out infinite;
 }
