@@ -121,6 +121,6 @@ For jury evaluation and smoke testing on the web UI:
 
 ## License & Acknowledgments
 
-- **Team**: Ketangguhan (SMK Telkom Sidoarjo) — Raka Satriyo Mukti, Rangga Joshua Maindra, Joshua Maximillian Wijaya.
+- **Team**: Ka, ayo melok lomba (SMK Telkom Sidoarjo) — Raka Satriyo Mukti, Rangga Joshua Maindra, Joshua Maximillian Wijaya, Kaka Nadhif Ahnaf Zano.
 - **License**: Proprietary / Competition Submission (Tech League 2026 — GDGoC IPB University).
 - **Acknowledgments**: Built with FastAPI, React, Tailwind CSS, SQLAlchemy, Playwright, MoviePy, `edge-tts`, Groq, Tavily, Pexels, and Cloudinary.
