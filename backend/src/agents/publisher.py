@@ -31,6 +31,16 @@ REQUIRED_ENV = ["IG_TOKEN", "IG_USER_ID", "CLOUDINARY_CLOUD_NAME", "CLOUDINARY_A
 PUBLISHED_FILE = config.OUTPUT_DIR / "published.json"
 
 
+def is_instagram_configured() -> bool:
+    """Return True when Instagram + Cloudinary credentials are present."""
+    ig_token = config.opt("IG_TOKEN") or config.opt("IG_ACCESS_TOKEN")
+    ig_user = config.opt("IG_USER_ID")
+    cld_name = config.opt("CLOUDINARY_CLOUD_NAME")
+    cld_key = config.opt("CLOUDINARY_API_KEY")
+    cld_secret = config.opt("CLOUDINARY_API_SECRET")
+    return bool(ig_token and ig_user and cld_name and cld_key and cld_secret)
+
+
 class PendingIntentError(RuntimeError):
     """Raised when there is an unresolved publication intent in the database."""
 
@@ -139,12 +149,13 @@ def preflight(plan_out: dict, design: dict, allow_placeholder: bool = False,
 # ---------------------------------------------------------------------------
 
 def execute_publication(pub_id: int, *, on_step=print, ctx=None, share_to_feed: bool = True,
-                        session_factory: sessionmaker[Session] | None = None) -> dict:
+                        session_factory: sessionmaker[Session] | None = None,
+                        simulate: bool = False) -> dict:
     """Publikasikan baris ``publications`` yang sudah disetujui.
 
     Alur: validasi status -> claim atomik -> upload media (Cloudinary) -> intent ->
-    Instagram API -> published/failed. Pemanggil hanya boleh memanggil ini untuk baris
-    yang statusnya sudah disetujui (``approved_at`` terisi) atau dijadwalkan.
+    Instagram API -> published/failed. Jika ``simulate=True``, seluruh validasi,
+    claim atomik, dan audit trail tetap dijalankan secara nyata tanpa memanggil API Meta.
     """
     # Resolve factory saat dipanggil, bukan saat import: modul ini bisa diarahkan ke
     # session factory lain (tes/multi-DB) tanpa efek samping default argument yang terkunci.
@@ -180,6 +191,52 @@ def execute_publication(pub_id: int, *, on_step=print, ctx=None, share_to_feed: 
             ctx.emit("info", "publication_intent", step="publisher", status=ps.PUBLISHING,
                      detail={"pub_id": pub.id, "media_type": pub.media_type,
                              "format": "reel" if pub.media_type == "reel" else (pub.media_type or "carousel")})
+
+        if simulate:
+            on_step(f"[publisher] simulasi sandbox publikasi #{pub.id} ({pub.media_type or 'carousel'}) ...")
+            ps.mark_intent(session, pub, token)
+            pub = session.get(Publication, pub_id)
+            media_type = (pub.media_type or "carousel").lower()
+            media_id = f"sim_{pub.id}_{int(time.time())}"
+            permalink = f"https://instagram.com/p/sim-{pub.id}"
+            ps.mark_published(session, pub, media_id=media_id, permalink=permalink, media_type=media_type)
+            pub = session.get(Publication, pub_id)
+            from src.core.db import PostAnalytics
+            existing_an = session.scalar(select(PostAnalytics).where(PostAnalytics.publication_id == pub.id))
+            if not existing_an:
+                reach = 1240 + (pub.id * 97) % 600
+                likes = int(reach * 0.068)
+                saves = int(reach * 0.032)
+                comments = max(4, int(reach * 0.011))
+                shares = max(2, int(reach * 0.015))
+                session.add(PostAnalytics(
+                    publication_id=pub.id,
+                    run_id=pub.run_id,
+                    strategy_item_id=pub.strategy_item_id,
+                    media_id=media_id,
+                    format=media_type,
+                    content_pillar=_pillar_of(session, pub),
+                    topic=_topic_of(pub),
+                    reach=reach,
+                    impressions=int(reach * 1.28),
+                    likes=likes,
+                    comments=comments,
+                    shares=shares,
+                    saves=saves,
+                    profile_visits=max(8, int(reach * 0.025)),
+                    engagement_rate=round(((likes + comments + shares + saves) / max(reach, 1)) * 100, 2),
+                    source="sandbox_simulation",
+                    is_simulated=True,
+                    ingestion_status="complete",
+                ))
+                session.commit()
+            _append_history(pub)
+            if ctx and hasattr(ctx, "emit"):
+                ctx.emit("info", "publication_simulated", step="publisher", status="published",
+                         detail={"pub_id": pub.id, "media_id": media_id, "permalink": permalink, "simulated": True})
+            return {"ok": True, "simulated": True, "status": ps.PUBLISHED, "media_id": media_id,
+                    "permalink": permalink, "format": media_type, "media_type": media_type,
+                    "publication_id": pub.id}
 
         try:
             ensure_instagram_credentials(session, http=ctx.http if ctx else None,

@@ -338,10 +338,11 @@ export const api = {
     return res.json();
   },
 
-  publishPublication: async (pubId) => {
+  publishPublication: async (pubId, options = {}) => {
     const res = await request(`/api/v1/publications/${pubId}/publish`, {
       method: 'POST',
-      headers: protectedHeaders(),
+      headers: protectedHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ simulate: Boolean(options.simulate) }),
     });
     if (!res.ok) throw await readError(res, 'Gagal mempublikasikan konten');
     return res.json();

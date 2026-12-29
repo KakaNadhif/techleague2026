@@ -8,7 +8,9 @@ import {
   Megaphone,
   Plus,
   RefreshCw,
+  ShieldAlert,
   Sparkles,
+  TrendingUp,
   X,
 } from 'lucide-react';
 import { api } from '../api';
@@ -26,9 +28,11 @@ const FILTERS = [
 const NEEDS_ACTION = new Set(['draft', 'awaiting_approval']);
 const READY = new Set(['approved', 'approved_to_publish']);
 const PUBLISHED = new Set(['published', 'scheduled', 'publishing']);
+const SENSITIVE_RE = /\b(harga|promo|diskon|klaim|kebijakan|garansi)\b/i;
 
 export default function Strategy({
   items = [],
+  adaptiveMeta = null,
   loading,
   regenerating,
   onRegenerate,
@@ -312,6 +316,43 @@ export default function Strategy({
         </div>
       </Card>
 
+      {adaptiveMeta?.feedback_insights?.length > 0 && (
+        <Card className="border-brand-200 bg-brand-50/40">
+          <CardHeader
+            title="Adaptasi Strategi Berbasis Analitik"
+            description={
+              adaptiveMeta.adaptive_summary?.adapted_items
+                ? `${adaptiveMeta.adaptive_summary.adapted_items} dari ${adaptiveMeta.adaptive_summary.total_items} item kalender disesuaikan otomatis dari insight performa.`
+                : 'Insight performa tersedia untuk mengarahkan penyusunan ulang kalender berikutnya.'
+            }
+            icon={TrendingUp}
+            actions={
+              <Button size="xs" variant="secondary" icon={RefreshCw} loading={regenerating} onClick={onRegenerate}>
+                Susun Ulang Adaptif
+              </Button>
+            }
+          />
+          <div className="grid grid-cols-1 gap-2.5 p-4 md:grid-cols-2">
+            {adaptiveMeta.feedback_insights.slice(0, 2).map((ins) => (
+              <div key={ins.id} className="rounded-xl border border-brand-200/80 bg-surface p-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-semibold text-ink">{ins.title}</p>
+                  <Badge tone={ins.is_simulated ? 'warning' : 'success'}>
+                    {ins.is_simulated ? 'Simulasi' : 'Data Nyata'}
+                  </Badge>
+                </div>
+                {ins.observation && <p className="mt-1 text-ink-muted">{ins.observation}</p>}
+                {ins.recommended_action && (
+                  <p className="mt-1.5 font-medium text-brand-800">
+                    Aksi adaptif: {ins.recommended_action}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
       {loading ? (
         <div className="space-y-3">
           {[0, 1, 2].map((i) => (
@@ -372,6 +413,16 @@ export default function Strategy({
                               )}
                             </Badge>
                             {item.content_pillar && <Badge tone="neutral">{item.content_pillar}</Badge>}
+                            {item.feedback_insight_id && (
+                              <Badge tone="brand">
+                                <TrendingUp className="h-3 w-3" aria-hidden="true" /> Adaptasi Analitik
+                              </Badge>
+                            )}
+                            {(SENSITIVE_RE.test(item.topic || '') || SENSITIVE_RE.test(item.content_pillar || '')) && (
+                              <Badge tone="warning">
+                                <ShieldAlert className="h-3 w-3" aria-hidden="true" /> Wajib Review (HITL)
+                              </Badge>
+                            )}
                             <StatusBadge meta={meta} dot />
                           </div>
 

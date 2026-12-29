@@ -1474,7 +1474,7 @@ def get_strategy_calendar_endpoint(regenerate: bool = False):
         items = session.scalars(select(ContentStrategyItem).order_by(ContentStrategyItem.id.asc())).all()
         if not items:
             items = generate_7day_strategy(session, reset=False)
-        return _calendar_payload(items)
+        return _calendar_payload(items, session=session)
 
 
 @app.post("/api/v1/strategy/calendar/regenerate", dependencies=[Depends(auth.verify_api_key)])
@@ -1482,14 +1482,34 @@ def regenerate_strategy_calendar_endpoint():
     """Membuat ulang item draft/rejected kalender (terproteksi API key karena memakai kuota LLM)."""
     with SessionLocal() as session:
         items = generate_7day_strategy(session, reset=True)
-        return _calendar_payload(items)
+        return _calendar_payload(items, session=session)
 
 
-def _calendar_payload(items):
-    if True:
-        return {
+def _calendar_payload(items, session=None):
+    insights_payload = []
+    if session is not None:
+        raw_insights = session.scalars(select(AnalyticsInsight).order_by(desc(AnalyticsInsight.id)).limit(3)).all()
+        for ins in raw_insights:
+            insights_payload.append({
+                "id": ins.id,
+                "title": ins.title,
+                "observation": ins.observation,
+                "recommended_action": ins.recommended_action,
+                "confidence": ins.confidence,
+                "is_simulated": _insight_is_simulated(ins),
+            })
+    adapted_count = sum(1 for it in items if it.feedback_insight_id)
+    active_ins = insights_payload[0] if insights_payload else None
+    return {
+        "total_items": len(items),
+        "feedback_insights": insights_payload,
+        "adaptive_summary": {
+            "adapted_items": adapted_count,
             "total_items": len(items),
-            "items": [
+            "active_insight_id": active_ins["id"] if active_ins else None,
+            "active_insight_title": active_ins["title"] if active_ins else None,
+        },
+        "items": [
                 {
                     "id": it.id,
                     "plan_date": it.plan_date,

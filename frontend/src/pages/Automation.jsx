@@ -101,7 +101,7 @@ const stageIndex = (step) => {
 /* ------------------------------------------------------------------ */
 /* Baris jadwal minggu                                                 */
 /* ------------------------------------------------------------------ */
-function WeekRow({ row, busy, onApprove, onRetry, onCancel, onPublish, onEditTopic, onReschedule, onPreview }) {
+function WeekRow({ row, busy, onApprove, onRetry, onCancel, onPublish, onEditTopic, onReschedule, onPreview, instagramReady = true }) {
   const Icon = STATUS_ICON[row.status] || Clock;
   const tone = STATUS_TONE[row.status_tone] || STATUS_TONE.neutral;
   const day = dayNameOf(row.date);
@@ -213,7 +213,7 @@ function WeekRow({ row, busy, onApprove, onRetry, onCancel, onPublish, onEditTop
           <Button size="xs" variant="secondary" icon={Instagram}
             loading={busy === `publish-${row.publication_id}`}
             onClick={() => onPublish(row)}>
-            Posting sekarang
+            {instagramReady ? 'Posting sekarang' : 'Simulasi Posting'}
           </Button>
         )}
         {row.can_cancel && row.publication_id && (
@@ -583,11 +583,21 @@ export default function Automation({ onNotify, onOpenRun }) {
   };
 
   const publishRow = async (row) => {
+    const simulate = !data?.instagram_ready;
     setBusy(`publish-${row.publication_id}`);
     try {
-      const res = await api.publishPublication(row.publication_id);
-      if (res.ok) onNotify?.('success', 'Konten sudah tayang di Instagram.', 'Publikasi berhasil');
-      else onNotify?.('error', res.error || 'Publikasi gagal.', 'Publikasi gagal');
+      const res = await api.publishPublication(row.publication_id, { simulate });
+      if (res.ok) {
+        onNotify?.(
+          'success',
+          res.simulated
+            ? 'Publikasi simulasi berhasil dan tercatat ke Analytics (mode sandbox).'
+            : 'Konten sudah tayang di Instagram.',
+          res.simulated ? 'Simulasi berhasil' : 'Publikasi berhasil'
+        );
+      } else {
+        onNotify?.('error', res.error || 'Publikasi gagal.', 'Publikasi gagal');
+      }
       await load({ silent: true });
     } catch (err) {
       onNotify?.('error', err.message, 'Gagal mempublikasikan');
@@ -879,6 +889,7 @@ export default function Automation({ onNotify, onOpenRun }) {
                   key={`${row.kind}-${row.ref_id}`}
                   row={row}
                   busy={busy}
+                  instagramReady={Boolean(data?.instagram_ready)}
                   onApprove={approveRow}
                   onRetry={retryRow}
                   onCancel={cancelRow}

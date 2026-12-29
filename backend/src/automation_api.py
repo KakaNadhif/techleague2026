@@ -261,6 +261,11 @@ def edit_publication(pub_id: int, req: PublicationEditRequest):
 class ApproveRequest(BaseModel):
     publish_now: bool = Field(True, description="False = setujui lalu biarkan terjadwal")
     scheduled_for: Optional[str] = None
+    simulate: bool = False
+
+
+class PublishBody(BaseModel):
+    simulate: bool = False
 
 
 @router.post("/publications/{pub_id}/approve", dependencies=[Depends(auth.verify_api_key)])
@@ -344,9 +349,10 @@ def approve_publication(pub_id: int, request: Request, req: Optional[ApproveRequ
 
 
 @router.post("/publications/{pub_id}/publish", dependencies=[Depends(auth.verify_api_key)])
-def publish_now(pub_id: int):
-    """Publikasikan draf yang SUDAH disetujui (mis. setelah memperbaiki error)."""
+def publish_now(pub_id: int, body: Optional[PublishBody] = None):
+    """Publikasikan draf yang SUDAH disetujui (mendukung mode simulasi sandbox)."""
     publisher = _publisher()
+    simulate = bool(body.simulate) if body else False
     with SessionLocal() as session:
         pub = session.get(Publication, pub_id)
         if not pub:
@@ -360,7 +366,7 @@ def publish_now(pub_id: int):
             raise HTTPException(status_code=409,
                                 detail="Konten belum disetujui. Gunakan tombol Setujui & Publikasikan.")
     try:
-        result = publisher.execute_publication(pub_id)
+        result = publisher.execute_publication(pub_id, simulate=simulate)
     except PublicationError as exc:
         with SessionLocal() as session:
             pub = session.get(Publication, pub_id)
@@ -808,6 +814,7 @@ def _automation_payload(session) -> dict:
                       for p in automation.scheduled_publications(session)],
         "activity": [automation.serialize_event(e) for e in automation.recent_events(session, 25)],
         "scheduler_process_enabled": (config.opt("SCHEDULER_ENABLED", "false").lower() == "true"),
+        "instagram_ready": _publisher().is_instagram_configured(),
         "server_time": datetime.now(timezone.utc).isoformat(),
     }
 

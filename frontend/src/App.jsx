@@ -100,6 +100,7 @@ export default function App() {
   const [profileSaving, setProfileSaving] = useState(false);
 
   const [strategyCalendar, setStrategyCalendar] = useState([]);
+  const [strategyMeta, setStrategyMeta] = useState(null);
   const [calendarLoading, setCalendarLoading] = useState(false);
   const [calendarRegenerating, setCalendarRegenerating] = useState(false);
 
@@ -245,7 +246,13 @@ export default function App() {
     if (activeTab === 'strategy' && strategyCalendar.length === 0) {
       setCalendarLoading(true);
       api.getStrategyCalendar()
-        .then((data) => setStrategyCalendar(data.items || []))
+        .then((data) => {
+          setStrategyCalendar(data.items || []);
+          setStrategyMeta({
+            feedback_insights: data.feedback_insights || [],
+            adaptive_summary: data.adaptive_summary || null,
+          });
+        })
         .catch((err) => notify('error', `Gagal memuat kalender: ${err.message}`))
         .finally(() => setCalendarLoading(false));
     }
@@ -687,6 +694,10 @@ export default function App() {
     return request
       .then((data) => {
         setStrategyCalendar(data.items || []);
+        setStrategyMeta({
+          feedback_insights: data.feedback_insights || [],
+          adaptive_summary: data.adaptive_summary || null,
+        });
         if (regenerate) notify('success', 'Kalender strategi baru berhasil disusun.');
       })
       .catch((err) => notify('error', err.message, regenerate ? 'Gagal menyusun kalender' : 'Gagal memuat kalender'))
@@ -863,6 +874,7 @@ export default function App() {
         return (
           <Strategy
             items={strategyCalendar}
+            adaptiveMeta={strategyMeta}
             loading={calendarLoading}
             regenerating={calendarRegenerating}
             onRegenerate={() => loadStrategy(true)}

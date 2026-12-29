@@ -77,15 +77,30 @@ def _html_slots(spec, slide: dict) -> tuple[dict, dict, list[str]]:
     slots = {name: source_slots.get(name, defaults.get(name, "")) for name in spec.slots}
     for name, slot_spec in spec.slots.items():
         value = slots[name]
-        if slot_spec.type == "list" and not value:
-            if name in {"points", "left_items", "right_items"}:
-                value = list(source_params.get("items", [])) if name == "points" else []
-                if not value:
-                    value = [part.strip() for part in re.split(r"[.!?;]\s*", subtext) if part.strip()]
-                value = value[:slot_spec.max_items] if slot_spec.max_items else value
-            else:
-                value = []
+        if slot_spec.type == "list":
+            if not value:
+                if name in {"points", "left_items", "right_items"}:
+                    value = list(source_params.get("items", [])) if name == "points" else []
+                    if not value:
+                        value = [part.strip() for part in re.split(r"[.!?;]\s*", subtext) if part.strip()]
+                else:
+                    value = []
+            if slot_spec.max_items:
+                value = list(value)[:slot_spec.max_items]
+            item_max = getattr(slot_spec, "item_max_chars", None)
+            if item_max:
+                value = [
+                    (str(x).strip()[:item_max].rsplit(" ", 1)[0] if len(str(x).strip()) > item_max and " " in str(x).strip()[:item_max] else str(x).strip()[:item_max])
+                    for x in value
+                ]
             slots[name] = value
+        elif slot_spec.max_chars and value is not None:
+            text = str(value).strip()
+            if len(text) > slot_spec.max_chars:
+                cut = text[:slot_spec.max_chars]
+                if " " in cut and len(cut.rsplit(" ", 1)[0]) >= max(4, slot_spec.max_chars // 2):
+                    cut = cut.rsplit(" ", 1)[0]
+                slots[name] = cut.rstrip(" ,;:-")
     params = {name: source_params[name] for name in spec.params if name in source_params}
     return slots, params, [str(item) for item in emphasis if item]
 
