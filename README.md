@@ -1,62 +1,62 @@
-# SOCIALFLOW AI — Enterprise Social Media Operations Agent
+# Auto Content Agent — Agen AI Otonom untuk Operasional Media Sosial Enterprise
 
-Autonomous multi-agent AI system for enterprise social media operations: **Enterprise Profile → Web Research → 7-Day Strategy & Campaigns → Content Production (Carousel / Single Image / Reels) → Deterministic & Semantic QC → Human-in-the-Loop Approval → Idempotent Instagram Publishing → Analytics & Feedback Loop**.
+Sistem *multi-agent* AI otonom untuk operasional media sosial perusahaan: **Profil Enterprise → Riset Web → Strategi 7 Hari & Kampanye → Produksi Konten (Carousel / Single Image / Reels) → Pemeriksaan Kualitas Deterministik & Semantik → Persetujuan Manusia (*Human-in-the-Loop*) → Publikasi Instagram Idempoten / Simulasi *Sandbox* → Analitik & Umpan Balik Adaptif**.
 
-Built for **Tech League 2026 — Software Development Competition** (*"Agentic Era: Human-AI Collaboration in the Digital Economy"*).
-
----
-
-## Key Features
-
-- **Autonomous Multi-Agent Pipeline**: Research Agent (Tavily web search + fact extraction), Strategy & Planner Agent (7-day calendar & campaign planner), Designer Agent (deterministic HTML5/CSS3 rendering via Headless Chromium), Reels Pipeline (Scriptwriter, `edge-tts` voiceover, Pexels/Pixabay B-roll, MoviePy composition), Semantic & DOM QC, and Publisher Agent.
-- **Human-in-the-Loop Approval Gates**: Explicit approval checkpoints for content strategy items, generated talent poses, and scheduled Instagram publications with role-based session tracking (`admin`, `approver`, `editor`) and full `AuditLog` traceability.
-- **Campaign & Strategy Management**: Create targeted campaigns with date ranges/objectives, generate calendar items, and track campaign performance breakdown.
-- **Autopilot Scheduler**: Background scheduler for daily research, weekly strategy generation, automated production of approved items, scheduled publishing with idempotency (`dedupe_key` + atomic claim), and periodic Instagram metrics ingestion.
-- **Session Login & 1-Click Demo Access**: Built-in login page with stateless HMAC-SHA256 Bearer session tokens and 1-click demo login so reviewers/judges can test all features without manually configuring `X-API-Key`.
+Dikembangkan untuk **Tech League 2026 — Cabang *Software Development*** (*"Agentic Era: Human-AI Collaboration in the Digital Economy"*).
 
 ---
 
-## Tech Stack
+## Fitur Utama
 
-- **Backend**: Python 3.11+, FastAPI, Uvicorn, Pydantic v2, SQLAlchemy 2.0, Alembic, SQLite
-- **AI & Search**: Groq API (`openai/gpt-oss-120b` + fallback `openai/gpt-oss-20b`), Tavily Search API
-- **Visual & Video Production**: Playwright (Headless Chromium), Jinja2 HTML5/CSS3 templates, Pillow, `edge-tts`, MoviePy 2.2.1 + FFmpeg, Pexels/Pixabay B-roll, Cloudinary hosting
-- **Frontend**: React 19, Vite, Tailwind CSS, Lucide Icons
-- **CI/CD & Testing**: Pytest, Ruff, Oxlint, GitHub Actions
-
----
-
-## System Prerequisites
-
-- **Python** 3.11 or 3.12 (3.13 also supported for core API/tests)
-- **Node.js** 20+ and `npm`
-- **FFmpeg** (required by MoviePy for Reels video rendering)
-- **Chromium** (installed via `playwright install chromium` for Carousel/Single Image HTML-to-PNG rendering & DOM QC)
+- **Pipeline *Multi-Agent* Otonom**: *Research Agent* (pencarian web Tavily & ekstraksi fakta), *Strategy & Planner Agent* (kalender 7 hari & perencana kampanye), *Designer Agent* (*rendering* HTML5/CSS3 deterministik melalui *Headless Chromium*), *Reels Pipeline* (*Scriptwriter*, *voiceover* `edge-tts`, *B-roll* Pexels/Pixabay, komposisi MoviePy), pemeriksaan kualitas Semantik & DOM, serta *Publisher Agent*.
+- **Gerbang Kendali Manusia (*Human-in-the-Loop*)**: Titik persetujuan eksplisit pada item strategi (termasuk penanda *guardrail* untuk topik sensitif seperti harga/promo/klaim), aset pose hasil AI, dan publikasi Instagram yang tercatat lengkap di *Audit Log*.
+- **Mode Simulasi Publikasi (*Sandbox*) & Analitik Adaptif**: Ketika kredensial Instagram belum terhubung, sistem tetap dapat menjalankan siklus publikasi simulasi secara idempoten hingga mencatat metrik *sandbox* ke *Analytics*, lalu menampilkan adaptasi strategi berbasis *insight* analitik pada kalender berikutnya.
+- **Manajemen Kampanye & Penjadwal Autopilot**: Pembuatan kampanye terarah, penyusunan ide konten otomatis, serta *scheduler* latar belakang dengan *idempotency* (`dedupe_key` + *atomic claim*).
+- **Autentikasi Sesi Login**: Halaman login *web* menggunakan token sesi *Bearer* (HMAC-SHA256) sehingga pengguna dan juri dapat langsung masuk memakai akun demo tanpa perlu mengisi *header* `X-API-Key` secara manual.
 
 ---
 
-## Environment Variables
+## *Tech Stack*
 
-Copy `backend/.env.example` to `backend/.env` and configure the required keys:
+- ***Backend***: Python 3.11+, FastAPI, Uvicorn, Pydantic v2, SQLAlchemy 2.0, Alembic, SQLite
+- **AI & Riset**: Groq API (`openai/gpt-oss-120b` + cadangan `openai/gpt-oss-20b`), Tavily Search API
+- **Produksi Visual & Video**: Playwright (*Headless Chromium*), template HTML5/CSS3 Jinja2, Pillow, `edge-tts`, MoviePy 2.2.1 + FFmpeg, stok video Pexels/Pixabay, *hosting* Cloudinary
+- ***Frontend***: React 19, Vite, Tailwind CSS, Lucide Icons
+- **Pengujian & CI/CD**: Pytest, Ruff, Oxlint, GitHub Actions
 
-| Variable | Description | Required |
+---
+
+## Prasyarat Sistem
+
+- **Python** 3.11 atau 3.12 (3.13 juga didukung untuk API inti & pengujian)
+- **Node.js** 20+ dan `npm`
+- **FFmpeg** (dibutuhkan oleh MoviePy untuk *rendering* video Reels)
+- **Chromium** (dipasang melalui `playwright install chromium` untuk *render* HTML ke PNG & pemeriksaan DOM)
+
+---
+
+## Variabel *Environment*
+
+Salin `backend/.env.example` menjadi `backend/.env`, lalu isi kunci yang dibutuhkan:
+
+| Variabel | Deskripsi | Wajib |
 |---|---|---|
-| `GROQ_API_KEY` | Groq LLM API key for planning, research synthesis, and scripts | Yes (for generation) |
-| `TAVILY_API_KEY` | Tavily API key for verified web research | Yes (for research) |
-| `GTNIC_API_KEY` | Server secret for API key auth & session token signing (required in `production`) | Yes (in production) |
-| `AUTH_SECRET` | Optional dedicated HMAC secret for signing session tokens (falls back to `GTNIC_API_KEY`) | No |
-| `DEMO_LOGIN_ENABLED` | Enable 1-click demo login & built-in demo accounts (`true` by default) | No |
-| `CORS_ORIGINS` | Comma-separated allowed frontend origins (wildcard `*` rejected) | Yes (in production) |
-| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Public media hosting for Instagram Graph API | For publishing |
-| `IG_USER_ID`, `IG_ACCESS_TOKEN` | Instagram Graph API credentials | For publishing |
-| `PEXELS_API_KEY` / `PIXABAY_API_KEY` | Stock B-roll video sources for Reels | For Reels |
-| `SCHEDULER_ENABLED` | Set `true` to enable background autopilot scheduler | No (`false` default) |
+| `GROQ_API_KEY` | Kunci API Groq LLM untuk perencanaan, sintesis riset, dan naskah | Ya (untuk generasi konten) |
+| `TAVILY_API_KEY` | Kunci API Tavily untuk riset web terverifikasi | Ya (untuk riset) |
+| `GTNIC_API_KEY` | Kunci rahasia *server* untuk autentikasi API & penandatanganan token sesi | Ya (di *production*) |
+| `AUTH_SECRET` | Kunci HMAC opsional khusus token sesi (otomatis memakai `GTNIC_API_KEY` jika kosong) | Tidak |
+| `DEMO_LOGIN_ENABLED` | Mengaktifkan akun demo bawaan (`true` secara *default*) | Tidak |
+| `CORS_ORIGINS` | Daftar *origin frontend* yang diizinkan, dipisah koma (*wildcard* `*` ditolak) | Ya (di *production*) |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | *Hosting* media publik untuk *Instagram Graph API* | Untuk publikasi IG nyata |
+| `IG_USER_ID`, `IG_ACCESS_TOKEN` | Kredensial akun *Instagram Graph API* | Untuk publikasi IG nyata |
+| `PEXELS_API_KEY` / `PIXABAY_API_KEY` | Sumber video *B-roll* untuk Reels | Untuk produksi Reels |
+| `SCHEDULER_ENABLED` | Isi `true` untuk mengaktifkan *scheduler* autopilot di latar belakang | Tidak (`false` *default*) |
 
 ---
 
-## Getting Started
+## Panduan Menjalankan (*Getting Started*)
 
-### 1. Backend Setup
+### 1. Menjalankan *Backend*
 
 ```bash
 cd backend
@@ -73,9 +73,9 @@ cp .env.example .env
 uvicorn src.api:app --reload
 ```
 
-Backend runs at `http://localhost:8000` (API docs at `http://localhost:8000/docs`).
+*Backend* berjalan di `http://localhost:8000` (dokumentasi API tersedia di `http://localhost:8000/docs`).
 
-### 2. Frontend Setup
+### 2. Menjalankan *Frontend*
 
 ```bash
 cd frontend
@@ -83,44 +83,44 @@ npm ci
 npm run dev
 ```
 
-Frontend runs at `http://localhost:5173` (proxying `/api` to `http://localhost:8000`).
+*Frontend* berjalan di `http://localhost:5173` (meneruskan `/api` ke `http://localhost:8000`).
 
 ---
 
-## Usage Example
+## Contoh Penggunaan
 
-1. Open `http://localhost:5173` (or the live deployment URL).
-2. On the **Login** screen, sign in with the demo credentials below (`demo` / `demo123`).
-3. Configure your business profile in **Brand & Aset** and **Profil Enterprise**.
-4. Go to **Kalender Strategi** to create a campaign or generate a 7-day content plan, then approve items (**Human-in-the-Loop**).
-5. Trigger content production (**Buat Konten** or **Pusat Otomatisasi**), inspect QC & preview slides/video, and approve for scheduled or immediate Instagram publishing.
+1. Buka `http://localhost:5173` (atau URL *deployment* publik).
+2. Pada halaman **Log In**, masuk menggunakan kredensial akun demo pada bagian di bawah (`demo` / `demo123`).
+3. Lengkapi profil bisnis di menu **Brand & Aset** serta **Profil Enterprise**.
+4. Buka **Kalender Strategi** untuk membuat kampanye atau menyusun kalender konten 7 hari, lalu klik **Setujui** (*Human-in-the-Loop*) pada ide yang ingin diproduksi.
+5. Jalankan pembuatan konten (**Buat Konten** atau **Pusat Otomatisasi**), periksa hasil & pratinjau *slide*/video, lalu lakukan publikasi ke Instagram (atau **Simulasi Posting** dalam mode *sandbox*) dan lihat hasilnya di **Analitik**.
 
-### API Usage Example (Programmatic / Session Token)
+### Contoh Penggunaan API (Token Sesi)
 
 ```bash
-# 1. Obtain a demo session token
-TOKEN=$(curl -s -X POST http://localhost:8000/api/v1/auth/demo \
+# 1. Masuk untuk mendapatkan Bearer token sesi
+TOKEN=$(curl -s -X POST http://localhost:8000/api/v1/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"role":"admin"}' | python -c "import sys,json; print(json.load(sys.stdin)['access_token'])")
+  -d '{"username":"demo","password":"<PASSWORD_DEMO>"}' | python -c "import sys,json; print(json.load(sys.stdin)['access_token'])")
 
-# 2. Fetch enterprise profile using Bearer token
+# 2. Mengakses endpoint terproteksi menggunakan Bearer token
 curl -H "Authorization: Bearer $TOKEN" http://localhost:8000/api/v1/enterprise/profile
 ```
 
 ---
 
-## Demo Credentials
+## Kredensial Akun Demo
 
-For jury evaluation and smoke testing on the web UI:
+Untuk keperluan evaluasi juri dan uji coba (*smoke test*) pada antarmuka *web*:
 
-| Role | Username | Password | Capabilities |
+| Peran | *Username* | *Password* | Hak Akses |
 |---|---|---|---|
-| **Admin (Jury Demo)** | `demo` | `demo123` | Full access (Brand, Strategy, Production, Approval, Publish, Automation) |
+| **Admin (Akun Demo Juri)** | `demo` | `demo123` | Akses penuh (Brand, Strategi, Kampanye, Produksi, Persetujuan, Publikasi, Otomatisasi) |
 
 ---
 
-## License & Acknowledgments
+## Lisensi & Ucapan Terima Kasih
 
-- **Team**: Ka, ayo melok lomba (SMK Telkom Sidoarjo) — Raka Satriyo Mukti, Rangga Joshua Maindra, Joshua Maximillian Wijaya, Kaka Nadhif Ahnaf Zano.
-- **License**: Proprietary / Competition Submission (Tech League 2026 — GDGoC IPB University).
-- **Acknowledgments**: Built with FastAPI, React, Tailwind CSS, SQLAlchemy, Playwright, MoviePy, `edge-tts`, Groq, Tavily, Pexels, and Cloudinary.
+- **Tim**: Ka, ayo melok lomba (SMK Telkom Sidoarjo) — Raka Satriyo Mukti, Rangga Joshua Maindra, Joshua Maximillian Wijaya, Kaka Nadhif Ahnaf Zano.
+- **Lisensi**: Hak Milik Tim / Karya Kompetisi (Tech League 2026 — GDGoC IPB University).
+- **Ucapan Terima Kasih**: Dibangun menggunakan FastAPI, React, Tailwind CSS, SQLAlchemy, Playwright, MoviePy, `edge-tts`, Groq, Tavily, Pexels, dan Cloudinary.
